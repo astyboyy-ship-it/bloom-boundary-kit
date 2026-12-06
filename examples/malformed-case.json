@@ -1,0 +1,10 @@
+{
+  "schema": "bloom-boundary-scenario/0",
+  "id": "a malformed file",
+  "cases": [
+    { "id": "one", "kind": "exchange.txt", "text": "hello" },
+    { "id": "two", "kind": "exchange.clamp", "envelope": { "max_spend": "5000.00" }, "action": { "vendors": ["Example Chat"], "committed_cents": "7500.00" } },
+    { "id": "two", "kind": "exchange.receipt", "tamper": { "field": "settlement..amount", "value": 1 } },
+    { "id": "four", "kind": "gate.session", "files": { "../outside.js": "x" }, "lock": { "objective": "x", "scope": [] }, "steps": [{ "run": "rm -rf test" }] }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "bloom-boundary-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local adversarial boundary tests: what an ungated pipeline lets through versus what the real Bloom Gate and Bloom Exchange engines stop. Offline, no keys, no dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "boundary": "node bin/boundary.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "typecheck": "node scripts/typecheck.ts"
+  }
+}
