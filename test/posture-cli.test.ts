@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createPrivateKey, createPublicKey } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -143,6 +144,24 @@ test("Bloom Gate's hooks are recognized as a control, not reported as a reposito
   const repoHooks = p.findings.filter((f) => f.code === "REPO_HOOK_COMMAND");
   assert.equal(repoHooks.length, 1, "only the committed lint hook");
   assert.equal(repoHooks[0].severity, "high");
+});
+
+test("a --trust key that begins with \"--\" is still a key: one Ed25519 key in about 4,096 does", () => {
+  const w = setup(SAFE);
+  // A fixed seed whose public key starts with "--", so this never depends on a random draw.
+  const seed = Buffer.from("2677bbdb40a220c7be4187229691ae9d470bf8ab9c79fbc6a98c90bf9e9e5923", "hex");
+  const priv = createPrivateKey({ key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), format: "der", type: "pkcs8" });
+  const dash = createPublicKey(priv).export({ format: "jwk" }).x as string;
+  assert.equal(dash, "--uSalG6VVQ7o8-o_M3Dhvpics2vQGWLJ6GLJL8vtoc");
+  const key = join(w.home, "keys", "dash.pem");
+  mkdirSync(dirname(key), { recursive: true });
+  writeFileSync(key, priv.export({ format: "pem", type: "pkcs8" }));
+  const out = join(w.home, "bloom-security-packet");
+  const pk = w.run(["packet", "--key", key, "--out", out, "--now", NOW]);
+  assert.equal(pk.status, 0, pk.stderr);
+  const v = w.run(["verify", join(out, "boundary-proof.json"), "--trust", dash]);
+  assert.equal(v.status, 0, v.stderr + v.stdout);
+  assert.match(w.run(["verify", join(out, "boundary-proof.json"), "--trust", "--json"]).stderr, /--trust needs a value/, "an option name is still not a value");
 });
 
 test("packet and verify: signed packet verifies offline; tampered payload, signature, artifact, an unpinned or wrong key, and a re-signed forgery do not", () => {

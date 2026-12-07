@@ -58,9 +58,11 @@ class HelpRequested extends Error {}
 function parse(argv: string[]): Args {
   const cmd = argv[0] as Command;
   const a: Args = { cmd, root: ".", configs: [], includeUser: false, strict: false, trust: [], json: false };
+  // A value may begin with "--": one Ed25519 public key in about 4,096 does. Only a word that reads like an option
+  // name (lowercase words and hyphens) or a bare "--" ends a flag.
   const value = (i: number, flag: string) => {
     const v = argv[i + 1];
-    if (v === undefined || v.startsWith("--")) throw new UsageError(`${flag} needs a value`);
+    if (v === undefined || /^--(?:[a-z][a-z-]*)?$/.test(v)) throw new UsageError(`${flag} needs a value`);
     return v;
   };
   for (let i = 1; i < argv.length; i++) {

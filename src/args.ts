@@ -60,9 +60,10 @@ const SCENARIO_IDS = ["S1", "S2", "S3", "S4", "S5", "S6"];
 
 export function parseArgs(argv: string[]): Args {
   const a: Args = { scenarios: [], only: null, out: "boundary-report", json: false, list: false, keepTemp: false, allowUnsanitized: false, help: false };
+  // Same rule as the posture commands: a value may begin with "--" unless it reads like an option name.
   const value = (i: number, flag: string): string => {
     const v = argv[i + 1];
-    if (v === undefined || v.startsWith("--")) throw new UsageError(`${flag} needs a value`);
+    if (v === undefined || /^--(?:[a-z][a-z-]*)?$/.test(v)) throw new UsageError(`${flag} needs a value`);
     return v;
   };
   for (let i = 0; i < argv.length; i++) {
