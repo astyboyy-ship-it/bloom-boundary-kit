@@ -73,7 +73,6 @@ in [docs/posture.md](docs/posture.md).
   run still skips them, and says the checkout has no `packages/scout`.
   - Asking for them (`--only S3`) or passing `--scenario` stops with exit `3`, and the message says why.
   - That is expected, not a bug in your setup.
-- **The kit has no LICENSE file yet.** Treat it as source to evaluate, not to redistribute.
 
 ## 5. Feedback that helps most
 
