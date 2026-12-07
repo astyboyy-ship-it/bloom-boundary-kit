@@ -250,6 +250,11 @@ The kit has no dependencies of its own. Types come from the Bloom Exchange check
 (`@exchange/*`), so an engine contract change breaks the typecheck. At run time Node strips the types
 (erasable syntax only).
 
+With a Bloom Exchange checkout that has no `packages/scout`, such as its public `main`:
+- **`npm test`:** it skips the tests that need the renewal-brief engine and says why. Everything else runs.
+- **`npm run typecheck`:** it stops with exit 3 and checks nothing, because the S3-S5 code imports that
+  engine's types.
+
 ```
 bin/boundary.mjs          entry: checks the Node version, then runs src/cli.ts
 src/cli.ts, src/args.ts   options, help, exit codes
