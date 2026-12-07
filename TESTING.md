@@ -13,10 +13,7 @@ your machine (the only network step is cloning). Allow about 10 minutes.
 git clone https://github.com/astyboyy-ship-it/bloom-boundary-kit
 git clone https://github.com/astyboyy-ship-it/bloom-gate
 cd bloom-boundary-kit
-git checkout feat/posture-gate
 ```
-
-The posture commands, this guide and the skip behavior below are on `feat/posture-gate` until it is merged.
 
 ## 2. The scenario runner (Bloom Gate cases)
 
