@@ -32,6 +32,9 @@ Options:
 Exit codes: 0 every boundary behaved as expected (known gaps are listed), 1 a boundary slipped, honest work
 was blocked, a custom case's expected codes were missing, or a case (or the kit) failed to run, 2 a usage or
 scenario-file error, 3 the environment is not ready.
+
+The agent tool boundary of a workspace (no engine needed): node bin/boundary.mjs check | diff | packet | verify |
+keygen. Run node bin/boundary.mjs check --help, or see docs/posture.md.
 `;
 
 export type Args = {

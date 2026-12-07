@@ -30,6 +30,18 @@ test("the kit's own code names no network module or global, except the traps tha
   }
 });
 
+test("the posture commands never read the process environment, and read only two named, non-secret variables", () => {
+  const files = sources(join(KIT, "src", "posture"), /\.ts$/);
+  assert.ok(files.length >= 10, "found the posture sources");
+  const names = new Set<string>();
+  for (const f of files) {
+    const src = code(f);
+    assert.doesNotMatch(src, /process\.env/, relative(KIT, f));
+    for (const m of src.matchAll(/\benv\.([A-Z_][A-Z0-9_]*)/g)) names.add(m[1]);
+  }
+  assert.deepEqual([...names].sort(), ["APPDATA", "BLOOM_BOUNDARY_HOME"]);
+});
+
 test("Bloom Gate, which runs outside the traps as a child process, names no network module or global", () => {
   const files = [...sources(join(GATE, "src"), /\.js$/), ...sources(join(GATE, "bin"), /\.js$/)];
   assert.ok(files.length > 5, `found Bloom Gate's sources at ${GATE}`);

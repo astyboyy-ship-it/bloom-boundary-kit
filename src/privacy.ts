@@ -10,9 +10,14 @@ import { homedir, tmpdir } from "node:os";
 export class Redactor {
   private readonly pairs: [RegExp, string][] = [];
 
-  constructor() {
-    this.add(tmpdir(), "<tmp>");
-    this.add(homedir(), "<home>");
+  /** The kit's report labels by default; the posture commands pass their own (`<HOME>`, then `<REPO_ROOT>`). */
+  constructor(
+    base: [string, string][] = [
+      [tmpdir(), "<tmp>"],
+      [homedir(), "<home>"],
+    ],
+  ) {
+    for (const [path, label] of base) this.add(path, label);
   }
 
   add(path: string, label: string): void {

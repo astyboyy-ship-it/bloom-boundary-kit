@@ -194,6 +194,28 @@ Read a scenario file before you run it, as you would a test.
 - **The shipped configuration.** The kit refuses to run if either of Bloom Exchange's Phase 2 flags
   (`ENABLE_MULTI_HOP_CLEARING`, `ENABLE_REPUTATION_LEDGER`) is set to `"true"`. It tests the engine as shipped.
 
+## Posture: gate, diff, sign and verify a workspace's agent tools
+
+The kit also checks a workspace's own agent setup. This needs no engine checkout:
+
+```sh
+node bin/boundary.mjs check --strict              # exit 1 on unapproved risky tools, toxic combinations or gaps
+node bin/boundary.mjs keygen --out ~/keys/boundary.pem
+node bin/boundary.mjs packet --key ~/keys/boundary.pem
+node bin/boundary.mjs diff --baseline old/boundary-proof.json --trust <public key>
+node bin/boundary.mjs verify bloom-security-packet/boundary-proof.json --trust <public key>
+```
+
+What it covers:
+- It reads the workspace's MCP, hook, permission and policy files, and never opens `.env` files.
+- It maps each tool's capabilities and the approval it needs, and flags toxic combinations across a session.
+- It gates on findings, which a policy can approve by digest.
+- It compares the result with a signed baseline.
+- It writes `VENDOR_SECURITY_PACKET.md` and a signed `boundary-proof.json` that `verify` checks offline.
+- Every output passes a leak firewall first.
+
+Codes, policy schema, guarantees and limits: [docs/posture.md](docs/posture.md).
+
 ## Known gap
 
 **S4.g, letter-spaced text.** Shield does not catch an instruction written with spaces between the letters
@@ -232,6 +254,7 @@ src/engines/gate.ts       drives the Bloom Gate CLI in throwaway git repositorie
 src/engines/exchange.ts   loads Bloom Exchange's own modules from its checkout
 src/scenarios/            S1 to S6, and the synthetic fixtures
 src/report.ts             terminal, Markdown and JSON reports
-examples/                 a valid scenario file and a deliberately broken one
+src/posture/              check, diff, packet, verify, keygen (no engine needed; see docs/posture.md)
+examples/                 a valid scenario file, a deliberately broken one, and an example policy
 test/                     unit, zero-network and end-to-end tests
 ```
