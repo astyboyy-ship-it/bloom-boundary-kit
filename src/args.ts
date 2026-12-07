@@ -14,6 +14,9 @@ Runs the built-in adversarial scenarios against Bloom Gate (../bloom-gate) and B
   S5  Authority ceiling and knowledge or policy gaps halting into a brief      Bloom Exchange (Scout deal room)
   S6  Your own sanitized scenario files (--scenario), through the same rules
 
+S3-S6 need Bloom Exchange's renewal-brief engine (packages/scout), which bloom-exchange's public main does not
+carry yet. Without it, a plain run does S1 and S2 and lists S3-S5 as skipped, with the reason.
+
 Options:
   --scenario <file>     Add a custom scenario file (JSON, schema bloom-boundary-scenario/1). Repeatable.
                         See examples/sanitized-case.json.

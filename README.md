@@ -12,30 +12,32 @@ The run stays on your machine: no network calls, no API keys, nothing to install
 
 ## Quickstart (about 2 minutes)
 
-You need **Node 22.18 or newer** (it runs the kit's TypeScript directly), **git 2.x**, and the two engine
-checkouts beside this kit:
+You need **Node 22.18 or newer** (it runs the kit's TypeScript directly), **git 2.x**, and the engine checkouts
+beside this kit:
 
 ```
 work/
   bloom-boundary-kit/   this repository
-  bloom-gate/           Bloom Gate: nothing to install
-  bloom-exchange/       Bloom Exchange: one-time setup below
+  bloom-gate/           Bloom Gate: nothing to install. Enough for S1 and S2.
+  bloom-exchange/       Bloom Exchange, for S3-S5: see the note below
 ```
 
-One-time setup of Bloom Exchange. This installs its dependencies (the only step that uses the network) and builds
-its core library; it writes only files that git ignores:
+```sh
+cd bloom-boundary-kit
+node bin/boundary.mjs          # or: npm run boundary
+```
+
+**S3-S5 and bloom-exchange's public `main`.** S3-S5 run on Bloom Exchange's renewal-brief engine
+(`packages/scout`), which bloom-exchange's public `main` does not carry yet. Without it, a plain run does S1 and S2
+and lists S3, S4 and S5 as `SKIPPED` with that reason (exit 0). Asking for them (`--only S3`) or passing a scenario
+file stops with exit 3 and says why. With a checkout that has `packages/scout`, set it up once. This installs its
+dependencies (the only step that uses the network) and builds its core library; it writes only files that git
+ignores:
 
 ```sh
 cd bloom-exchange
 npm ci
 npm run build -w @bloom-exchange/core
-```
-
-Then run the kit:
-
-```sh
-cd ../bloom-boundary-kit
-node bin/boundary.mjs          # or: npm run boundary
 ```
 
 On the development laptop (Windows 11, Core i5-1145G7, Node 24.22) the built-in scenarios took about 12 seconds on
@@ -116,6 +118,9 @@ each maps onto outcomes the engines already produce:
 ```sh
 node bin/boundary.mjs --only S6 --scenario examples/sanitized-case.json
 ```
+
+Scenario files need the Bloom Exchange checkout with `packages/scout` described in the quickstart, even for
+`gate.session` cases, because the privacy check below runs Bloom Exchange's Shield.
 
 A scenario file is JSON. Start from [examples/sanitized-case.json](examples/sanitized-case.json), which has one
 case of each kind:

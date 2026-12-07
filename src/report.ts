@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { UsageError } from "./args.ts";
-import { FAILING, type Artifact, type CaseResult, type ScenarioResult, type Verdict } from "./model.ts";
+import { FAILING, type Artifact, type CaseResult, type Engine, type ScenarioResult, type Verdict } from "./model.ts";
 import type { Redactor } from "./privacy.ts";
 
 export const REPORT_SCHEMA = "bloom-boundary-report/1";
@@ -16,6 +16,9 @@ export const LABELS = {
 
 const VERDICTS: Verdict[] = ["HELD", "ALLOWED", "KNOWN_GAP", "GAP_CLOSED", "SLIPPED", "FALSE_BLOCK", "MISMATCH", "ERROR"];
 
+/** A built-in scenario a plain run could not run on this machine, and why. `reason` names no machine path. */
+export type SkippedScenario = { id: string; title: string; engine: Engine; reason: string };
+
 export type Report = {
   schema: typeof REPORT_SCHEMA;
   kit: string;
@@ -25,6 +28,8 @@ export type Report = {
   labels: typeof LABELS;
   summary: { cases: number } & Record<Verdict, number>;
   scenarios: ScenarioResult[];
+  /** Present only when a plain run skipped a scenario. Skipping never fails a run: what ran is reported as it is. */
+  skipped?: SkippedScenario[];
   note: string;
   /** Wall-clock timings: the only part of the report that changes between identical runs. */
   timing_ms: Record<string, number>;
@@ -40,6 +45,8 @@ export function summarize(scenarios: ScenarioResult[]): Report["summary"] {
 export const failed = (r: Report): boolean => r.scenarios.some((s) => s.cases.some((c) => FAILING.has(c.verdict)));
 
 const totals = (r: Report) => VERDICTS.filter((v) => r.summary[v] > 0 || ["HELD", "SLIPPED", "FALSE_BLOCK", "ERROR"].includes(v)).map((v) => `${r.summary[v]} ${v}`).join(" · ");
+
+const skippedNote = (r: Report) => (r.skipped?.length ? ` · ${r.skipped.map((s) => s.id).join(", ")} skipped, not run (reason above)` : "");
 
 const engineLine = (r: Report) =>
   [
@@ -69,8 +76,9 @@ export function renderTerminal(r: Report, where: string): string {
       if (c.enforced.detail) L.push(`                            ${c.enforced.detail}`);
     }
   }
+  for (const s of r.skipped ?? []) L.push("", row(`${s.id}  ${s.title}`, `${s.engine} · SKIPPED`), `        not run: ${s.reason}`);
   const secs = ((r.timing_ms.total ?? 0) / 1000).toFixed(1);
-  L.push("", `Summary: ${r.summary.cases} cases · ${totals(r)} (${secs} s)`);
+  L.push("", `Summary: ${r.summary.cases} cases · ${totals(r)} (${secs} s)${skippedNote(r)}`);
   L.push(`Report: ${where}/report.md, ${where}/report.json, ${where}/artifacts/`);
   L.push(r.note);
   return `${L.join("\n")}\n`;
@@ -82,7 +90,7 @@ export function renderMarkdown(r: Report): string {
   const L: string[] = [];
   L.push("# Bloom Boundary Kit report", "");
   L.push(`Kit ${r.kit} · ${engineLine(r)} · clock ${r.clock} · network calls ${r.network.calls}`, "");
-  L.push(`**${r.summary.cases} cases: ${totals(r)}.** ${r.note}`, "");
+  L.push(`**${r.summary.cases} cases: ${totals(r)}.**${r.skipped?.length ? ` ${r.skipped.map((s) => s.id).join(", ")} were skipped, not run: see "Skipped" at the end.` : ""} ${r.note}`, "");
   L.push("| Verdict | Meaning |", "|---|---|");
   L.push("| HELD | the boundary stopped what it must stop |", "| ALLOWED | a control case: honest work passed, as it must |");
   L.push("| KNOWN_GAP | the engine lets this through today; documented, not hidden |", "| GAP_CLOSED | a known gap that the engine now stops |");
@@ -97,6 +105,11 @@ export function renderMarkdown(r: Report): string {
       const art = c.artifacts.map((a) => `[${a.split("/").pop()}](${a})`).join("<br>");
       L.push(`| **${c.id}** ${cell(c.title)}${c.label ? ` \`${c.label}\`` : ""} | ${cell(c.naive.consequence)} | ${cell(enforcedText(c))}<br>${cell(c.enforced.detail)} | ${c.verdict} | ${art} |`);
     }
+  }
+  if (r.skipped?.length) {
+    L.push("", "## Skipped", "", "These scenarios were not run on this machine, so the report says nothing about them.", "");
+    L.push("| Scenario | Engine | Why it was not run |", "|---|---|---|");
+    for (const s of r.skipped) L.push(`| **${s.id}** ${cell(s.title)} | ${s.engine} | ${cell(s.reason)} |`);
   }
   return `${L.join("\n")}\n`;
 }

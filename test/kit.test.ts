@@ -141,6 +141,39 @@ test("environment problems exit 3 with the fix; help and list never need the eng
   for (const argv of [["--help"], ["--list"]]) assert.equal(run([...argv, "--exchange", "/nope"]).status, 0, argv[0]);
 });
 
+test("an Exchange without packages/scout (public main today): a plain run does S1-S2 and lists S3-S5 as skipped; asking for them exits 3", () => {
+  // Shaped like bloom-exchange's public main: core is there, Scout's renewal-brief engine is not.
+  const exchange = mkdtempSync(join(tmpdir(), "boundary-exchange-"));
+  mkdirSync(join(exchange, "packages", "core", "src"), { recursive: true });
+  const dir = out();
+  const plain = run(["--json", "--out", dir], { BLOOM_EXCHANGE_DIR: exchange });
+  assert.equal(plain.status, 0, plain.stderr);
+  const report = JSON.parse(plain.stdout) as Report & { skipped: { id: string; reason: string }[]; engines: Record<string, unknown> };
+  assert.deepEqual(report.scenarios.map((s) => s.id), ["S1", "S2"]);
+  assert.deepEqual(report.skipped.map((s) => s.id), ["S3", "S4", "S5"]);
+  for (const s of report.skipped) {
+    assert.match(s.reason, /has no packages\/scout, Bloom's renewal-brief engine/);
+    assert.ok(!s.reason.toLowerCase().includes(tmpdir().toLowerCase()), "the reason names no path");
+  }
+  assert.equal(report.engines.bloom_exchange, undefined, "no Exchange version is claimed for scenarios that did not run");
+  for (const v of ["SLIPPED", "FALSE_BLOCK", "MISMATCH", "ERROR"]) assert.equal(report.summary[v], 0, v);
+  assert.match(readFileSync(join(dir, "report.md"), "utf8"), /## Skipped[\s\S]*\*\*S3\*\*/);
+  const terminal = run(["--out", out()], { BLOOM_EXCHANGE_DIR: exchange });
+  assert.equal(terminal.status, 0, terminal.stderr);
+  assert.match(terminal.stdout, /S3 .*SKIPPED\n {8}not run: this Bloom Exchange checkout has no packages\/scout/);
+  assert.match(terminal.stdout, /Summary: .* · S3, S4, S5 skipped, not run/);
+  for (const argv of [["--only", "S3"], ["--only", "S1,S4"]]) {
+    const asked = run(argv, { BLOOM_EXCHANGE_DIR: exchange });
+    assert.equal(asked.status, 3, argv.join(" "));
+    assert.match(asked.stderr, /has no packages\/scout, Bloom's renewal-brief engine[^\n]*\n {2}fix: run the scenarios that need no Exchange: node bin\/boundary\.mjs --only S1,S2/);
+    assert.doesNotMatch(asked.stderr, /was not found/);
+  }
+  // A typo in an explicit location is not quietly skipped.
+  const typo = run(["--out", out(), "--exchange", join(tmpdir(), "no-bloom-exchange-here")]);
+  assert.equal(typo.status, 3);
+  assert.match(typo.stderr, /Bloom Exchange was not found at /);
+});
+
 test("the report folder never overwrites someone else's files, and a bad one is refused before anything runs", () => {
   const dir = mkdtempSync(join(tmpdir(), "boundary-test-"));
   writeFileSync(join(dir, "mine.txt"), "keep me");

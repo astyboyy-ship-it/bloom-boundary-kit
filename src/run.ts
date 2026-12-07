@@ -1,11 +1,11 @@
 import type { Args } from "./args.ts";
 import { UsageError } from "./args.ts";
 import { loadExchange, type Exchange } from "./engines/exchange.ts";
-import { EnvError, KIT_DIR, KIT_VERSION, checkPhase2Off, findExchange, findGate, type Engines } from "./env.ts";
+import { EnvError, ExchangeUnavailable, KIT_DIR, KIT_VERSION, checkPhase2Off, findExchange, findGate, type Engines } from "./env.ts";
 import type { Artifact, Engine, ScenarioResult } from "./model.ts";
 import { armNetGuard } from "./net-guard.ts";
 import { Redactor, findUnsanitized } from "./privacy.ts";
-import { LABELS, NOTE, REPORT_SCHEMA, summarize, type Report } from "./report.ts";
+import { LABELS, NOTE, REPORT_SCHEMA, summarize, type Report, type SkippedScenario } from "./report.ts";
 import type { Ctx } from "./scenarios/ctx.ts";
 import { DEFAULT_NOW } from "./scenarios/fixtures.ts";
 import { runS1 } from "./scenarios/s1-false-completion.ts";
@@ -37,11 +37,22 @@ export async function runKit({ args, env, cwd }: RunInput): Promise<RunOutput> {
 
   const needGate = builtins.some((b) => b.engine === "bloom-gate") || files.some(needsGate);
   const needExchange = builtins.some((b) => b.engine === "bloom-exchange") || files.length > 0;
-  const engines: Engines = {
-    gate: needGate ? findGate(args.gate, env, cwd) : null,
-    exchange: needExchange ? findExchange(args.exchange, env, cwd) : null,
-  };
-  if (needExchange) checkPhase2Off(env);
+  // A plain run (no --only, no --scenario) does not demand what it cannot use: when the Exchange scenarios cannot run
+  // here, it runs the rest and lists them as skipped, with the reason. Asking for them, or pointing --exchange or
+  // BLOOM_EXCHANGE_DIR at a folder that holds no Exchange (a typo), still fails (exit 3).
+  const skipped: SkippedScenario[] = [];
+  let exchange: Engines["exchange"] = null;
+  if (needExchange)
+    try {
+      exchange = findExchange(args.exchange, env, cwd);
+    } catch (e) {
+      const asked = args.only !== null || files.length > 0 || (e instanceof ExchangeUnavailable && e.absent && Boolean(args.exchange || env.BLOOM_EXCHANGE_DIR));
+      if (!(e instanceof ExchangeUnavailable) || asked) throw e;
+      for (const b of builtins.filter((x) => x.engine === "bloom-exchange")) skipped.push({ id: b.id, title: b.title, engine: b.engine, reason: e.reason });
+    }
+  const engines: Engines = { gate: needGate ? findGate(args.gate, env, cwd) : null, exchange };
+  if (exchange) checkPhase2Off(env);
+  const runnable = builtins.filter((b) => !skipped.some((s) => s.id === b.id));
 
   const redactor = new Redactor();
   redactor.add(KIT_DIR, "<kit>");
@@ -84,7 +95,7 @@ export async function runKit({ args, env, cwd }: RunInput): Promise<RunOutput> {
         redactor.add(path, label);
       },
     };
-    for (const b of builtins) {
+    for (const b of runnable) {
       const t0 = Date.now();
       scenarios.push(await b.run(ctx));
       timing[b.id] = Date.now() - t0;
@@ -111,6 +122,7 @@ export async function runKit({ args, env, cwd }: RunInput): Promise<RunOutput> {
     labels: LABELS,
     summary: summarize(scenarios),
     scenarios,
+    ...(skipped.length ? { skipped } : {}),
     note: NOTE,
     timing_ms: timing,
   };

@@ -19,6 +19,22 @@ export class EnvError extends Error {
   }
 }
 
+/**
+ * Why S3-S5 cannot run against this Bloom Exchange checkout: none was found (`absent`), or it has no packages/scout
+ * (Bloom's renewal-brief engine, which those scenarios load and which bloom-exchange's public main does not carry
+ * yet). `reason` names no machine path, so a report can carry it. A plain run skips S3-S5 with it; asking for them,
+ * passing a scenario file, or pointing --exchange or BLOOM_EXCHANGE_DIR at a folder with no Exchange fails (exit 3).
+ */
+export class ExchangeUnavailable extends EnvError {
+  readonly reason: string;
+  readonly absent: boolean;
+  constructor(message: string, fix: string, reason: string, absent: boolean) {
+    super(message, fix);
+    this.reason = reason;
+    this.absent = absent;
+  }
+}
+
 export type EngineInfo = { dir: string; commit: string; dirty: boolean };
 export type Engines = { gate: (EngineInfo & { gateJs: string }) | null; exchange: EngineInfo | null };
 
@@ -69,8 +85,20 @@ export function findGate(flag: string | undefined, env: Record<string, string | 
 
 export function findExchange(flag: string | undefined, env: Record<string, string | undefined>, cwd: string): EngineInfo {
   const dir = locate(flag, env.BLOOM_EXCHANGE_DIR, "bloom-exchange", cwd);
+  if (!existsSync(join(dir, "packages", "core", "src")))
+    throw new ExchangeUnavailable(
+      `Bloom Exchange was not found at ${dir} (no packages/core there)`,
+      "clone bloom-exchange beside this kit, or pass --exchange <path> or set BLOOM_EXCHANGE_DIR",
+      "no Bloom Exchange checkout was found beside the kit",
+      true,
+    );
   if (!existsSync(join(dir, "packages", "scout", "src", "scout", "pilot.ts")))
-    throw new EnvError(`Bloom Exchange was not found at ${dir} (no packages/scout/src/scout/pilot.ts)`, "clone bloom-exchange beside this kit, or pass --exchange <path> or set BLOOM_EXCHANGE_DIR");
+    throw new ExchangeUnavailable(
+      `Bloom Exchange at ${dir} has no packages/scout, Bloom's renewal-brief engine: S3-S5 and scenario files load it, and bloom-exchange's public main does not carry it yet`,
+      "run the scenarios that need no Exchange: node bin/boundary.mjs --only S1,S2 (a plain run skips S3-S5 and says why)",
+      "this Bloom Exchange checkout has no packages/scout, Bloom's renewal-brief engine, which bloom-exchange's public main does not carry yet",
+      false,
+    );
   const build = `cd ${dir} && npm ci && npm run build -w @bloom-exchange/core`;
   if (!existsSync(join(dir, "node_modules", "@bloom-exchange", "core", "package.json")) || !existsSync(join(dir, "node_modules", "zod")))
     throw new EnvError(`Bloom Exchange at ${dir} has no installed dependencies`, build);
