@@ -185,8 +185,9 @@ Read a scenario file before you run it, as you would a test.
   - A proof command you write in a `gate.session` case is your own code, and the traps do not cover it.
 - **No keys.** Receipts are signed with fixed public test seeds (`src/scenarios/fixtures.ts`) that sign only
   synthetic data. The kit reads no key or secret from your machine.
-- **No machine paths.** In everything the kit prints or writes, paths to the checkouts, temp folders and your home
-  folder become `<kit>`, `<gate>`, `<exchange>`, `<repo>`, `<tmp>` and `<home>`.
+- **No machine paths.** In everything a run prints or writes, paths to the checkouts, temp folders and your home
+  folder become `<kit>`, `<gate>`, `<exchange>`, `<repo>`, `<tmp>` and `<home>`. The one exception is an
+  "environment not ready" message, which names the folder it looked in so you can fix it.
 - **Sanitized scenarios.** Before running a scenario file, the kit scans it for real-looking e-mail addresses,
   phone numbers, card numbers, IBANs and credentials (using Shield's credential detection). If it finds any, it
   refuses the file and names each path.

@@ -82,5 +82,6 @@ in [docs/posture.md](docs/posture.md).
 - How long did the run take, and on what machine (OS, Node version, mains power or battery)?
 - For the posture check on a real workspace: was a finding wrong, or a risky setup missed?
 
-Open an issue with the terminal output. Paths to your checkouts, temporary folders and home folder are already
-replaced by `<kit>`, `<gate>`, `<tmp>` and `<home>` in everything the kit prints and writes.
+Open an issue with the terminal output. In a run's output and report, paths to your checkouts, temporary folders
+and home folder are already replaced by `<kit>`, `<gate>`, `<tmp>` and `<home>`. An "environment not ready"
+message names the folder it looked in: trim that path before you paste it.
