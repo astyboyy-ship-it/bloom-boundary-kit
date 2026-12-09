@@ -243,7 +243,9 @@ On top of a locked boundary, without changing it:
 - **`clear`** decides whether to pay, from the chain, the lease, the ledger and an explicit clock. It writes a JSON
   decision (CLEARED, UNPROVEN or INVALID, with blocker codes) and a memo a person reads in thirty seconds.
 
-No model is asked anything. Formats, rules and limits: [docs/authority.md](docs/authority.md).
+No model is asked anything. Formats, rules and limits: [docs/authority.md](docs/authority.md). To see the whole
+chain run, from discovery to whether to pay, with ten attacks, use Bloom Scout Match's two demos; the clone commands
+are in its [TESTING.md](https://github.com/astyboyy-ship-it/bloom-scout/blob/feat/black-box-chain/TESTING.md).
 
 ## Known gap
 

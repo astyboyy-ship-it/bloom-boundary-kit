@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { decide, type ClearInputs } from "../src/authority/clear.ts";
@@ -16,7 +16,8 @@ import { hashOf, newKeyPem, signerFromPem } from "../src/posture/proof.ts";
 /** The authority layer: leases, the witness ledger and the clearing decision, through the real CLI and in process. */
 const KIT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = join(KIT, "bin", "boundary.mjs");
-const GATE = join(KIT, "..", "bloom-gate", "bin", "gate.js");
+const GATE_DIR = process.env.BLOOM_GATE_DIR ? resolve(process.env.BLOOM_GATE_DIR) : join(KIT, "..", "bloom-gate");
+const GATE = join(GATE_DIR, "bin", "gate.js");
 const T0 = "2026-12-09T12:00:00Z";
 const NOW = "2026-12-09T12:45:00Z";
 
@@ -379,8 +380,8 @@ test("ledger lock: eight writers at once all land in one valid chain; a writer t
   assert.ok(!existsSync(join(W.home, "held.jsonl")));
 });
 
-const gateReady = existsSync(GATE) && existsSync(join(KIT, "..", "bloom-gate", "src", "chain.js"));
-test("conformance: an attestation made by the real bloom-gate attest --black-box clears", { skip: gateReady ? false : "needs bloom-gate (with attest --black-box) beside bloom-boundary-kit" }, () => {
+const gateReady = existsSync(GATE) && existsSync(join(GATE_DIR, "src", "chain.js"));
+test("conformance: an attestation made by the real bloom-gate attest --black-box clears", { skip: gateReady ? false : "needs bloom-gate (with attest --black-box) beside bloom-boundary-kit, or BLOOM_GATE_DIR" }, () => {
   const repo = join(W.home, "repo");
   mkdirSync(join(repo, "test"), { recursive: true });
   const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...args], { cwd: repo, encoding: "utf8" });
