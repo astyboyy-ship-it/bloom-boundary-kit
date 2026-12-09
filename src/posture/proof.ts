@@ -37,14 +37,15 @@ const canonicalB64 = (s: string, bytes: number, shape: RegExp): boolean => shape
 export const isPublicKey = (s: unknown): s is string => typeof s === "string" && canonicalB64(s, 32, PUBLIC_KEY);
 export const isSignature = (s: unknown): s is string => typeof s === "string" && canonicalB64(s, 64, SIGNATURE);
 
-export const signingMessage = (digest: string): string => `${PROOF_DOMAIN}\n${digest}`;
+/** Every signature covers `domain + "\n" + digest`; each artifact type has its own domain (default: the proof's). */
+export const signingMessage = (digest: string, domain: string = PROOF_DOMAIN): string => `${domain}\n${digest}`;
 
 export type KeySigner = { publicKey: string; sign(digest: string): string };
 
 const publicOf = (key: KeyObject): string => (createPublicKey(key).export({ format: "jwk" }) as { x: string }).x;
 
 /** An Ed25519 signer from a PKCS#8 PEM file, as `bloom-boundary keygen` writes it. */
-export function signerFromPem(pem: string): KeySigner {
+export function signerFromPem(pem: string, domain: string = PROOF_DOMAIN): KeySigner {
   let key: KeyObject;
   try {
     key = createPrivateKey(pem);
@@ -52,7 +53,7 @@ export function signerFromPem(pem: string): KeySigner {
     throw new Error("the key file is not a PEM private key");
   }
   if (key.asymmetricKeyType !== "ed25519") throw new Error(`the key file holds a ${key.asymmetricKeyType} key; an Ed25519 key is needed (bloom-boundary keygen makes one)`);
-  return { publicKey: publicOf(key), sign: (digest) => sign(null, Buffer.from(signingMessage(digest), "utf8"), key).toString("base64url") };
+  return { publicKey: publicOf(key), sign: (digest) => sign(null, Buffer.from(signingMessage(digest, domain), "utf8"), key).toString("base64url") };
 }
 
 export function newKeyPem(): { pem: string; publicKey: string } {
@@ -60,11 +61,11 @@ export function newKeyPem(): { pem: string; publicKey: string } {
   return { pem: privateKey.export({ format: "pem", type: "pkcs8" }).toString(), publicKey: publicOf(privateKey) };
 }
 
-export function verifySignature(publicKey: unknown, digest: string, signature: unknown): boolean {
+export function verifySignature(publicKey: unknown, digest: string, signature: unknown, domain: string = PROOF_DOMAIN): boolean {
   if (!isPublicKey(publicKey) || !isSignature(signature)) return false;
   try {
     const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: publicKey }, format: "jwk" });
-    return verify(null, Buffer.from(signingMessage(digest), "utf8"), key, Buffer.from(signature, "base64url"));
+    return verify(null, Buffer.from(signingMessage(digest, domain), "utf8"), key, Buffer.from(signature, "base64url"));
   } catch {
     return false;
   }

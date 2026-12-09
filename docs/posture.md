@@ -164,6 +164,10 @@ counterparty from where it qualified. Tool changes are recorded in `drift.change
 subject `intent:<agent>/tool:<name>`. What this is not: the lock is checked when `check`, `diff` or `packet` runs,
 not on every call; a runtime that calls the counterparty between two checks is not seen by it.
 
+`--epoch <n>` gives a lock an authority epoch (absent means 0). A re-check keeps its baseline's epoch; an `--epoch`
+that differs is refused. Leases are handed down from a lock and revoked by locking the same intent again at a higher
+epoch; see [authority.md](authority.md) for leases, witnesses and the clearing decision.
+
 ## The policy (`bloom.policy.json`)
 
 Schema `bloom-boundary-policy/1`; see [examples/bloom-policy.example.json](../examples/bloom-policy.example.json).

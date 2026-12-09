@@ -24,7 +24,7 @@ export function renderTerminal(p: Posture, command: string): string {
   const read = p.scope.sources.filter((s) => s.status === "parsed").length;
   L.push(`bloom-boundary ${command} · ${p.workspace.root}${p.workspace.git ? ` @ ${p.workspace.git.commit}${p.workspace.git.dirty ? " (uncommitted changes)" : ""}` : ""} · ${read} config file${read === 1 ? "" : "s"} read · network calls ${p.network.calls}`);
   L.push(`Policy: ${p.policy.path ? `${p.policy.path} (sha256 ${(p.policy.sha256 ?? "").slice(0, 12)})` : "none"} · gate threshold ${p.policy.block_at}${p.policy.strict ? " (--strict)" : ""} · user-level configs ${p.scope.user_configs ? "included" : "not included (--include-user)"}`);
-  if (p.intent) L.push(`Intent lock: ${p.intent.agent_id} · intent ${p.intent.hash.slice(0, 16)} · key ${p.intent.public_key} · ${p.intent.tools.length} tool${p.intent.tools.length === 1 ? "" : "s"} pinned (${p.intent.tools.map((t) => t.name).join(", ") || "none"})`);
+  if (p.intent) L.push(`Intent lock: ${p.intent.agent_id} · intent ${p.intent.hash.slice(0, 16)} · key ${p.intent.public_key} · ${p.intent.tools.length} tool${p.intent.tools.length === 1 ? "" : "s"} pinned (${p.intent.tools.map((t) => t.name).join(", ") || "none"})${p.epoch !== undefined ? ` · epoch ${p.epoch}` : ""}`);
   const agents = p.inventory.filter((e) => e.agent_callable);
   if (agents.length) {
     L.push("", `Agent-callable tools (${agents.length})${" ".repeat(Math.max(1, 34 - String(agents.length).length))}${CAPS.map((c) => CAP_LABEL[c].padEnd(10)).join("")}gating`);

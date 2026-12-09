@@ -130,6 +130,8 @@ export type Posture = {
   drift: Drift | null;
   /** Only with --intent. */
   intent?: IntentLock;
+  /** The lock's authority epoch (--epoch, or the baseline's); absent means 0. A newer epoch revokes older leases. */
+  epoch?: number;
   gate: GateResult;
   network: { guard: "armed"; calls: number };
 };

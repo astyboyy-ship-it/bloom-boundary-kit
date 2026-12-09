@@ -2,6 +2,7 @@ import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { USAGE, UsageError, parseArgs } from "./args.ts";
 import { EnvError, checkNode } from "./env.ts";
+import { AUTHORITY_COMMANDS, authorityMain } from "./authority/cli.ts";
 import { POSTURE_COMMANDS, postureMain } from "./posture/cli.ts";
 import { checkOut, failed, renderTerminal, writeReport } from "./report.ts";
 import { BUILT_IN, runKit } from "./run.ts";
@@ -18,7 +19,9 @@ function listText(): string {
 /** Runs the kit. Returns the exit code: 0 as expected, 1 a boundary misbehaved, 2 bad input, 3 environment. */
 export async function main(argv: string[], io: CliIo): Promise<number> {
   // The posture commands (check, diff, packet, verify, keygen) need no engine checkout; see src/posture/.
-  if ((POSTURE_COMMANDS as readonly string[]).includes(argv[0] ?? "")) {
+  // Nor do the authority commands (lease, witness, ledger, clear); see src/authority/.
+  const authority = (AUTHORITY_COMMANDS as readonly string[]).includes(argv[0] ?? "");
+  if (authority || (POSTURE_COMMANDS as readonly string[]).includes(argv[0] ?? "")) {
     try {
       checkNode();
     } catch (e) {
@@ -26,7 +29,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
       io.stderr(`bloom-boundary: environment not ready: ${e.message}\n  fix: ${e.fix}\n`);
       return 3;
     }
-    return postureMain(argv, io);
+    return authority ? authorityMain(argv, io) : postureMain(argv, io);
   }
   let args;
   try {

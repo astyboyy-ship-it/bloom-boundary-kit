@@ -232,6 +232,19 @@ and signs its hash, key, constraints and pinned MCP tools into the proof:
 
 Codes, policy schema, guarantees and limits: [docs/posture.md](docs/posture.md).
 
+## Authority: leases, witnesses and whether to pay
+
+On top of a locked boundary, without changing it:
+- **`lease issue`** hands authority down, only ever narrower (tools, scopes, spend cap, window, epoch), or refuses
+  with `SCOPE_ESCALATION`.
+- **`witness add`** records what the outside world observed (a payment rail's settlement, the counterparty's tool
+  receipt, an independent check) in an append-only, hash-chained ledger. A retry is `DUPLICATE_IGNORED`, and another
+  payload under the same id is `IDEMPOTENCY_CONFLICT`.
+- **`clear`** decides whether to pay, from the chain, the lease, the ledger and an explicit clock. It writes a JSON
+  decision (CLEARED, UNPROVEN or INVALID, with blocker codes) and a memo a person reads in thirty seconds.
+
+No model is asked anything. Formats, rules and limits: [docs/authority.md](docs/authority.md).
+
 ## Known gap
 
 **S4.g, letter-spaced text.** Shield does not catch an instruction written with spaces between the letters

@@ -46,6 +46,8 @@ Options for check, diff and packet:
   --intent <file>       lock the boundary to one counterparty: a bloom-agent-intent/1 record (scout-match discover
                         writes qualified-intent.json). With a locked --baseline, pass its current intent: an unpinned
                         tool is DRIFT_ADDED, another key or constraint INTENT_MISMATCH, an edited tool INTENT_TOOL_CHANGED
+  --epoch <n>           the lock's authority epoch (a re-check keeps its baseline's). A new lock of the same intent at a
+                        higher epoch revokes the leases under the old one: they are STALE_EPOCH (bloom-boundary lease, clear)
   --json                print the posture as JSON
   --now <ISO time>      the clock for issued_at and approval expiry (default: now)
 
@@ -54,7 +56,7 @@ firewall before it is printed or written.
 Exit codes: 0 pass or verified, 1 blocked or not verified, 2 usage, policy or baseline error, 4 leak firewall.
 `;
 
-type Args = { cmd: Command; root: string; configs: string[]; policy?: string; includeUser: boolean; strict: boolean; baseline?: string; trust: string[]; json: boolean; now?: string; out?: string; key?: string; file?: string; intent?: string };
+type Args = { cmd: Command; root: string; configs: string[]; policy?: string; includeUser: boolean; strict: boolean; baseline?: string; trust: string[]; json: boolean; now?: string; out?: string; key?: string; file?: string; intent?: string; epoch?: number };
 
 class UsageError extends Error {}
 class HelpRequested extends Error {}
@@ -84,7 +86,11 @@ function parse(argv: string[]): Args {
     else if (t === "--out") a.out = value(i++, t);
     else if (t === "--key") a.key = value(i++, t);
     else if (t === "--intent") a.intent = value(i++, t);
-    else if (!t.startsWith("-") && cmd === "verify" && !a.file) a.file = t;
+    else if (t === "--epoch") {
+      const v = value(i++, t);
+      if (!/^\d{1,9}$/.test(v)) throw new UsageError(`--epoch takes a whole number, 0 or more, not "${v}"`);
+      a.epoch = Number(v);
+    } else if (!t.startsWith("-") && cmd === "verify" && !a.file) a.file = t;
     else throw new UsageError(t.startsWith("-") ? `unknown option ${t}` : `unexpected argument "${t}"`);
   }
   for (const k of a.trust) if (!isPublicKey(k)) throw new UsageError(`--trust takes an Ed25519 public key (43 base64url characters), not "${k}"`);
@@ -204,6 +210,11 @@ export async function postureMain(argv: string[], io: Io): Promise<number> {
       intent = readIntent(text);
     }
     if (baseline?.proof.intent && !intent) throw new UsageError(`the baseline is locked to the intent ${baseline.proof.intent.hash.slice(0, 16)}… of ${baseline.proof.intent.agent_id}: pass the counterparty's current intent with --intent`);
+    // A re-check keeps its lock's epoch, so leases compare against one lock. Revoking leases is a new lock: no baseline, a higher epoch.
+    const baseEpoch = baseline?.proof.epoch ?? 0;
+    if (a.epoch !== undefined && baseline && a.epoch !== baseEpoch)
+      throw new UsageError(`--epoch ${a.epoch} differs from the baseline's epoch ${baseEpoch}: a re-check keeps its lock's epoch. To revoke the leases under it, lock again without --baseline at a higher epoch (packet --intent <intent> --epoch ${baseEpoch + 1})`);
+    const epoch = a.epoch ?? (baseline?.proof.epoch !== undefined ? baseEpoch : undefined);
 
     const isGit = git(root, ["rev-parse", "--is-inside-work-tree"])?.trim() === "true";
     const tracked = isGit ? (git(root, ["ls-files", "-z", "--", ".env", ".envrc", ":(glob).env.*", ":(glob)*.env"]) ?? "").split("\0").filter((n) => n && isEnvFile(n)) : [];
@@ -247,6 +258,7 @@ export async function postureMain(argv: string[], io: Io): Promise<number> {
       findings,
       drift,
       intent: intent ?? undefined,
+      epoch,
       gate: { result: blocking.length ? "BLOCKED" : "PASS", threshold, drift_threshold: driftThreshold, blocking },
       network: { guard: "armed" as const, calls: guard.calls.length },
     });

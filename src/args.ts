@@ -38,6 +38,8 @@ scenario-file error, 3 the environment is not ready.
 
 The agent tool boundary of a workspace (no engine needed): node bin/boundary.mjs check | diff | packet | verify |
 keygen. Run node bin/boundary.mjs check --help, or see docs/posture.md.
+Leases, witnesses and whether to pay (no engine needed): node bin/boundary.mjs lease | witness | ledger | clear.
+Run node bin/boundary.mjs clear --help, or see docs/authority.md.
 `;
 
 export type Args = {

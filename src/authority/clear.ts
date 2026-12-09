@@ -1,0 +1,200 @@
+import { createHash } from "node:crypto";
+import { readIntent } from "../posture/intent.ts";
+import type { IntentLock, Proof } from "../posture/model.ts";
+import { HEX64, hashOf, isPublicKey, verifySignature } from "../posture/proof.ts";
+import { verifyProof } from "../posture/verify.ts";
+import type { BlockerCode, Problem, SETTLEMENT, STATUS } from "./codes.ts";
+import { againstLock, boundsOfProof, capMicro, instant, leaseIntegrity, lockDigestOf, micro, windowProblem, type Lease } from "./lease.ts";
+import { idempotencyKey, readLedger, type LedgerRecord } from "./ledger.ts";
+import { correlate, keyOfStatement, parseStatement, type ChainFacts, type Kind, type Outcome } from "./witness.ts";
+
+/**
+ * The clearing decision: may this deal be paid? A pure function of the artifacts, the trust sets, the ledger and the
+ * clock given, so the same inputs give the same decision, byte for byte, under the same decision key.
+ *
+ * It verifies each artifact's integrity itself: the intent's hash, the boundary proof (with bloom-boundary's own
+ * verifier), the Gate attestation's digest and Ed25519 signature under Gate's domain, the lease, the ledger's chain.
+ * It does not recompute Gate's verdict from its runs: `gate verify --worktree` does that, and also says STALE_PROOF.
+ */
+export const DECISION_SCHEMA = "bloom-clearing-decision/1";
+export const DECISION_DOMAIN = "BLOOM-CLEARING-DECISION-v1";
+const GATE_SCHEMA = "bloom-gate-attestation/1";
+const GATE_DOMAIN = "BLOOM-GATE-ATTESTATION-v1";
+
+export type Witness = { kind: Kind; ref: string; idempotency_key: string; issuer: string; observed_at: string; amount_usd: number | null; outcome: Exclude<Outcome, "NOT_THIS_CHAIN">; detail: string };
+export type Decision = {
+  schema: typeof DECISION_SCHEMA;
+  decision_key: string;
+  status: keyof typeof STATUS;
+  settlement: keyof typeof SETTLEMENT;
+  blockers: Problem[];
+  counterparty: { agent_id: string; public_key: string } | null;
+  anchors: { intent_hash: string | null; lock_digest: string | null; boundary_digest: string | null; lease_digest: string | null; attestation_digest: string | null; final_tree: string | null; ledger_head: string | null };
+  authority: { lease_id: string | null; epoch: number | null; not_before: string | null; not_after: string | null; max_spend_usd: number | null; settled_usd: number; remaining_usd: number | null };
+  witnesses: Witness[];
+  require: Kind[];
+  now: string;
+  inspection: { mode: "zero-thought-deterministic"; inputs: string[] };
+  signer?: { kind: "key-file"; label: string; public_key: string };
+  digest?: string;
+  signature?: string;
+};
+export type ClearInputs = {
+  intentText: string;
+  boundary: unknown;
+  readBoundaryArtifact: (name: string) => Buffer | null;
+  attestation: unknown;
+  lease: unknown | null;
+  ledgerText: string | null;
+  trust: string[];
+  gateTrust: string[];
+  witnessTrust: string[];
+  require: Kind[];
+  now: string;
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
+const docKey = (v: unknown): string | null => {
+  try {
+    return v === null || v === undefined ? null : hashOf(v);
+  } catch {
+    return null;
+  }
+};
+
+/** A Gate attestation, checked as a signed record: integrity, a pinned signer, and the black-box chain it carries. */
+function attestationFacts(doc: unknown, trust: string[]): { problem: string } | { digest: string; signer: string; verdict: string; reasons: string[]; intent_hash: string; boundary_digest: string; final_tree: string } {
+  if (!isObj(doc) || doc.schema !== GATE_SCHEMA) return { problem: `not a ${GATE_SCHEMA} file` };
+  const { digest, signature, ...body } = doc;
+  if (typeof digest !== "string" || !HEX64.test(digest) || hashOf(body) !== digest) return { problem: "its content does not match its digest: edited after signing" };
+  const signer = isObj(doc.signer) ? doc.signer.public_key : null;
+  if (!isPublicKey(signer) || !verifySignature(signer, digest, signature, GATE_DOMAIN)) return { problem: "its signature does not verify under its signer key and Gate's domain" };
+  if (!trust.includes(signer)) return { problem: trust.length ? "signed by a key that is not in --gate-trust" : "its signer is not pinned: pass --gate-trust <public key>" };
+  const c = doc.chain;
+  if (!isObj(c) || !HEX64.test(String(c.intent_hash)) || !isObj(c.boundary) || !HEX64.test(String(c.boundary.digest))) return { problem: "it carries no black-box chain (gate attest --black-box)" };
+  return { digest, signer, verdict: String(doc.verdict), reasons: Array.isArray(doc.reasons) ? doc.reasons.map(String) : [], intent_hash: String(c.intent_hash), boundary_digest: String(c.boundary.digest), final_tree: String(c.final_tree) };
+}
+
+export function decide(x: ClearInputs): Omit<Decision, "signer" | "digest" | "signature"> {
+  const blockers: Problem[] = [];
+  const add = (code: BlockerCode, subject: string, detail: string) => blockers.push({ code, subject, detail });
+
+  let intent: IntentLock | null = null;
+  try {
+    intent = readIntent(x.intentText);
+  } catch (e) {
+    add("CHAIN_BROKEN", "intent", e instanceof Error ? e.message : String(e));
+  }
+
+  const v = verifyProof(x.boundary, x.trust, x.readBoundaryArtifact);
+  const proof = v.ok ? (x.boundary as Proof) : null;
+  if (!proof) add("CHAIN_BROKEN", "boundary", v.problems.join("; "));
+  else if (!proof.intent) add("CHAIN_BROKEN", "boundary", "the boundary proof is not locked to an intent (bloom-boundary packet --intent)");
+  else {
+    if (intent && proof.intent.hash !== intent.hash) add("INTENT_MISMATCH", "boundary", `the boundary is locked to intent ${proof.intent.hash.slice(0, 12)}, not ${intent.hash.slice(0, 12)}`);
+    if (proof.gate.result !== "PASS") add("BOUNDARY_BLOCKED", "boundary", `the boundary recorded BLOCKED: ${proof.gate.blocking.join(", ")}`);
+  }
+
+  const att = attestationFacts(x.attestation, x.gateTrust);
+  if ("problem" in att) add("CHAIN_BROKEN", "attestation", att.problem);
+  else {
+    if (intent && att.intent_hash !== intent.hash) add("INTENT_MISMATCH", "attestation", `the attestation chains intent ${att.intent_hash.slice(0, 12)}, not ${intent.hash.slice(0, 12)}`);
+    if (proof && att.boundary_digest !== proof.digest) add("CHAIN_BROKEN", "attestation", `it chains boundary ${att.boundary_digest.slice(0, 12)}, not the boundary given ${proof.digest.slice(0, 12)}`);
+    if (att.verdict !== "PROVEN") add("ATTESTATION_UNPROVEN", "attestation", `Gate's signed verdict is ${att.verdict}${att.reasons.length ? `: ${att.reasons.join(", ")}` : ""}`);
+  }
+
+  let lease: Lease | null = null;
+  if (x.lease !== null) {
+    const p = leaseIntegrity(x.lease, x.trust);
+    if (p.length) blockers.push(...p);
+    else lease = x.lease as Lease;
+  }
+  const lock = proof?.intent ? boundsOfProof(proof) : null;
+  if (lease && lock) {
+    blockers.push(...againstLock(lease, lock));
+    const w = windowProblem(`lease:${lease.lease_id}`, lease, instant(x.now));
+    if (w) blockers.push(w);
+  }
+
+  let records: LedgerRecord[] = [];
+  let head: string | null = null;
+  if (x.ledgerText !== null) {
+    try {
+      ({ records, head } = readLedger(x.ledgerText));
+    } catch (e) {
+      add("CHAIN_BROKEN", "ledger", e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const witnesses: Witness[] = [];
+  const authority = lease ?? (lock ? { tools: lock.tools, allowed_scopes: lock.allowed_scopes, not_before: null, not_after: null } : null);
+  // Witnesses are judged against a chain; with no intent, boundary or authority to judge them against, the blockers
+  // above already say why, and "missing" would only blur them.
+  const evaluable = !!(intent && proof && authority);
+  if (intent && proof && authority) {
+    const chain: ChainFacts = { anchors: { intent: intent.hash, lock: lockDigestOf(proof), lease: lease?.digest ?? null, attestation: "problem" in att ? null : att.digest }, counterpartyKey: intent.public_key, witnessTrust: x.witnessTrust, authority };
+    for (const r of records.filter((y) => y.kind === "witness")) {
+      let st;
+      try {
+        st = parseStatement(r.payload);
+      } catch {
+        add("CHAIN_BROKEN", `ledger:${r.seq}`, "a recorded statement is malformed: only a rewritten ledger holds one");
+        continue;
+      }
+      const c = correlate(st, chain);
+      if (c.outcome === "NOT_THIS_CHAIN") continue;
+      // A key with two payloads anywhere in the ledger, this chain's or another's, blocks every record that carries it.
+      const conflicted = records.some((o) => o.idempotency_key === r.idempotency_key && o.payload.digest !== r.payload.digest);
+      const outcome = conflicted && c.outcome !== "CHAIN_BROKEN" ? "IDEMPOTENCY_CONFLICT" : c.outcome;
+      const detail = outcome === "IDEMPOTENCY_CONFLICT" ? `the key ${r.idempotency_key.slice(0, 12)} was delivered with two payloads` : c.detail;
+      const amount = st.kind === "settlement" ? (st.facts as { amount_usd: number }).amount_usd : null;
+      witnesses.push({ kind: st.kind, ref: st.ref, idempotency_key: keyOfStatement(st), issuer: st.issuer.public_key, observed_at: st.observed_at, amount_usd: amount, outcome: outcome as Witness["outcome"], detail });
+      if (outcome !== "WITNESS_VERIFIED") add(outcome as BlockerCode, `${st.kind}:${st.ref}`, detail);
+    }
+  }
+
+  const settlements = witnesses.filter((w) => w.kind === "settlement");
+  const verified = settlements.filter((w) => w.outcome === "WITNESS_VERIFIED");
+  const settledMicro = verified.reduce((s, w) => s + (micro(w.amount_usd ?? 0) ?? 0), 0);
+  const cap = lease ? lease.max_spend_usd : (intent?.constraints.max_spend_usd ?? null);
+  const over = cap !== null && settledMicro > capMicro(cap);
+  if (over) add("WITNESS_MISMATCH", "settlement total", `$${settledMicro / 1e6} settled, over the cap of $${cap}`);
+  // A required witness is "missing" only from a chain whose integrity holds: once anything is CHAIN_BROKEN, the
+  // decision is INVALID and "missing" would only blur why.
+  const intact = evaluable && !blockers.some((b) => b.code === "CHAIN_BROKEN");
+  for (const k of [...new Set(x.require)].sort())
+    if (intact && !witnesses.some((w) => w.kind === k && w.outcome === "WITNESS_VERIFIED")) add("WITNESS_MISSING", k, `no verified ${k} anchors to this chain`);
+  const settlement: Decision["settlement"] = !intact ? "UNVERIFIABLE" : settlements.length > verified.length || over ? "WITNESS_MISMATCH" : verified.length ? "CORRELATED_SETTLED" : x.require.includes("settlement") ? "WITNESS_MISSING" : "NOT_REQUIRED";
+
+  const uniq = [...new Map(blockers.map((b) => [`${b.code} ${b.subject}`, b])).values()].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
+  const status: Decision["status"] = uniq.some((b) => b.code === "CHAIN_BROKEN") ? "INVALID" : uniq.length ? "UNPROVEN" : "CLEARED";
+  const require = [...new Set(x.require)].sort();
+  const inputs = { intent: docKey(safeJson(x.intentText)), boundary: docKey(x.boundary), attestation: docKey(x.attestation), lease: docKey(x.lease), ledger: x.ledgerText === null ? null : sha(x.ledgerText), trust: [...x.trust].sort(), gate_trust: [...x.gateTrust].sort(), witness_trust: [...x.witnessTrust].sort(), require, now: x.now };
+  return {
+    schema: DECISION_SCHEMA,
+    decision_key: idempotencyKey(DECISION_SCHEMA, inputs),
+    status,
+    settlement,
+    blockers: uniq,
+    counterparty: intent ? { agent_id: intent.agent_id, public_key: intent.public_key } : null,
+    anchors: { intent_hash: intent?.hash ?? null, lock_digest: proof ? lockDigestOf(proof) : null, boundary_digest: proof?.digest ?? null, lease_digest: lease?.digest ?? null, attestation_digest: "problem" in att ? null : att.digest, final_tree: "problem" in att ? null : att.final_tree, ledger_head: head },
+    authority: { lease_id: lease?.lease_id ?? null, epoch: lease ? lease.epoch : lock ? lock.epoch : null, not_before: lease?.not_before ?? null, not_after: lease?.not_after ?? null, max_spend_usd: cap, settled_usd: settledMicro / 1e6, remaining_usd: cap === null ? null : Math.max(0, capMicro(cap) - settledMicro) / 1e6 },
+    witnesses: witnesses.sort((a, b) => {
+      const ka = [a.kind, a.ref, a.idempotency_key, a.outcome, a.observed_at, a.detail].join("\u0000");
+      const kb = [b.kind, b.ref, b.idempotency_key, b.outcome, b.observed_at, b.detail].join("\u0000");
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    }),
+    require,
+    now: x.now,
+    inspection: { mode: "zero-thought-deterministic", inputs: ["intent", "boundary-proof", "gate-attestation", "lease", "witness-ledger", "clock (--now)"] },
+  };
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { unparsed_sha256: sha(text) };
+  }
+}
