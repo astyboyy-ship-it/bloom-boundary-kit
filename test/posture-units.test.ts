@@ -157,6 +157,7 @@ test("docs: docs/posture.md lists exactly the finding codes the code raises, and
     ...[...src("analyze.ts").matchAll(/\badd\("([A-Z_]+)"/g)].map((m) => m[1]),
     ...[...src("drift.ts").matchAll(/code: "(DRIFT_[A-Z_]+)"/g)].map((m) => m[1]),
     ...[...src("model.ts").matchAll(/code: "([A-Z_]+)" \| "([A-Z_]+)"/g)].flatMap((m) => [m[1], m[2]]),
+    ...[...src("intent.ts").matchAll(/makeFinding\("([A-Z_]+)"/g)].map((m) => m[1]),
   ]);
   const documented = new Set([...readFileSync(join(kit, "docs", "posture.md"), "utf8").matchAll(/^\| `([A-Z_]+)` \|/gm)].map((m) => m[1]));
   assert.ok(raised.size >= 30, `found ${raised.size} codes`);

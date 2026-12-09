@@ -89,6 +89,22 @@ export type Source = { path: string; kind: SourceKind; client: Client | null; sc
 export type Change = { change: "added" | "removed" | "widened" | "gating_weakened" | "endpoint_changed" | "package_changed" | "changed" | "control_weakened"; subject: string; before?: unknown; after?: unknown };
 export type Drift = { baseline_digest: string; baseline_issued_at: string; changes: Change[]; digest: string };
 
+/** A counterparty's MCP tool, pinned by the SHA-256 of its whole definition, with the scopes it asks for. */
+export type IntentTool = { name: string; digest: string; scopes: string[] };
+/**
+ * The counterparty a boundary is locked to (`--intent`), from a bloom-agent-intent/1 record: its hash, key, endpoint,
+ * constraints and pinned tools. Absent from a proof made without --intent, so older proofs are unchanged.
+ */
+export type IntentLock = {
+  hash: string;
+  agent_id: string;
+  source_uri: string;
+  public_key: string;
+  endpoint: string | null;
+  constraints: { max_spend_usd: number | null; max_latency_ms: number | null; allowed_scopes: string[] };
+  tools: IntentTool[];
+};
+
 /** With a baseline, drift findings block from `drift_threshold` (high) whatever the general threshold is. */
 export type GateResult = { result: "PASS" | "BLOCKED"; threshold: Severity; drift_threshold: Severity | null; blocking: string[] };
 
@@ -112,6 +128,8 @@ export type Posture = {
   combos: Combo[];
   findings: Finding[];
   drift: Drift | null;
+  /** Only with --intent. */
+  intent?: IntentLock;
   gate: GateResult;
   network: { guard: "armed"; calls: number };
 };

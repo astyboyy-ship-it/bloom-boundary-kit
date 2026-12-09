@@ -66,7 +66,8 @@ const DRIFT: Record<Change["change"], { code: string; severity: Finding["severit
   control_weakened: { code: "DRIFT_CONTROL_WEAKENED", severity: "high", say: (c) => `${c.subject} went from ${String(c.before)} to ${String(c.after)}.`, fix: "Restore the control, or approve the finding." },
 };
 
-export const driftFindings = (d: Drift): Finding[] => d.changes.map((c) => makeFinding(DRIFT[c.change].code, DRIFT[c.change].severity, c.subject, DRIFT[c.change].say(c), DRIFT[c.change].fix, c));
+export const driftFinding = (c: Change): Finding => makeFinding(DRIFT[c.change].code, DRIFT[c.change].severity, c.subject, DRIFT[c.change].say(c), DRIFT[c.change].fix, c);
+export const driftFindings = (d: Drift): Finding[] => d.changes.map(driftFinding);
 
 /** Marks the findings the baseline did not have. */
 export const markNew = (findings: Finding[], base: Proof): Finding[] => {

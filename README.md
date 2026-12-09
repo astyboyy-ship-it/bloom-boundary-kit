@@ -220,6 +220,16 @@ What it covers:
 - It writes `VENDOR_SECURITY_PACKET.md` and a signed `boundary-proof.json` that `verify` checks offline.
 - Every output passes a leak firewall first.
 
+**Locking a boundary to one counterparty agent.** `--intent <qualified-intent.json>` takes the record
+[Bloom Scout Match](https://github.com/astyboyy-ship-it/bloom-scout)'s `discover` writes for the agent it qualified,
+and signs its hash, key, constraints and pinned MCP tools into the proof:
+- **On re-check:** `diff --baseline <lock> --intent <its current intent>` blocks a tool that was not pinned
+  (`DRIFT_ADDED`), a pinned tool asking for more scopes (`DRIFT_WIDENED`), or one whose definition changed
+  (`INTENT_TOOL_CHANGED`).
+- **Identity:** another key, endpoint, source or constraint is `INTENT_MISMATCH`.
+- **Black box:** a Bloom Gate `attest --black-box` can then chain the intent, this proof and the final tree into one
+  signed receipt.
+
 Codes, policy schema, guarantees and limits: [docs/posture.md](docs/posture.md).
 
 ## Known gap

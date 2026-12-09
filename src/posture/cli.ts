@@ -10,6 +10,7 @@ import { ConfigRefused, analyze } from "./analyze.ts";
 import { fsReader, isEnvFile, parseJsonc } from "./discover.ts";
 import { BaselineError, diffAgainst, driftFindings, markNew, readBaseline } from "./drift.ts";
 import { LeakBlocked, assertClean } from "./firewall.ts";
+import { IntentError, intentDrift, intentFindings, readIntent } from "./intent.ts";
 import { POSTURE_SCHEMA, PROOF_SCHEMA, type Posture, type Proof } from "./model.ts";
 import { PolicyError, applyApprovals, parsePolicy, thresholdOf, type Policy } from "./policy.ts";
 import { canonicalize, hashOf, isPublicKey, newKeyPem, proofDigest, sha256Hex, signerFromPem, verifySignature } from "./proof.ts";
@@ -42,6 +43,9 @@ Options for check, diff and packet:
   --strict              block at high severity and above (default: critical, or the policy's block_at)
   --baseline <proof>    compare with an earlier boundary-proof.json (its digest and signature must hold)
   --trust <key>         Ed25519 public key (base64url) the baseline or proof must be signed by (repeatable)
+  --intent <file>       lock the boundary to one counterparty: a bloom-agent-intent/1 record (scout-match discover
+                        writes qualified-intent.json). With a locked --baseline, pass its current intent: an unpinned
+                        tool is DRIFT_ADDED, another key or constraint INTENT_MISMATCH, an edited tool INTENT_TOOL_CHANGED
   --json                print the posture as JSON
   --now <ISO time>      the clock for issued_at and approval expiry (default: now)
 
@@ -50,7 +54,7 @@ firewall before it is printed or written.
 Exit codes: 0 pass or verified, 1 blocked or not verified, 2 usage, policy or baseline error, 4 leak firewall.
 `;
 
-type Args = { cmd: Command; root: string; configs: string[]; policy?: string; includeUser: boolean; strict: boolean; baseline?: string; trust: string[]; json: boolean; now?: string; out?: string; key?: string; file?: string };
+type Args = { cmd: Command; root: string; configs: string[]; policy?: string; includeUser: boolean; strict: boolean; baseline?: string; trust: string[]; json: boolean; now?: string; out?: string; key?: string; file?: string; intent?: string };
 
 class UsageError extends Error {}
 class HelpRequested extends Error {}
@@ -79,6 +83,7 @@ function parse(argv: string[]): Args {
     else if (t === "--now") a.now = value(i++, t);
     else if (t === "--out") a.out = value(i++, t);
     else if (t === "--key") a.key = value(i++, t);
+    else if (t === "--intent") a.intent = value(i++, t);
     else if (!t.startsWith("-") && cmd === "verify" && !a.file) a.file = t;
     else throw new UsageError(t.startsWith("-") ? `unknown option ${t}` : `unexpected argument "${t}"`);
   }
@@ -185,6 +190,21 @@ export async function postureMain(argv: string[], io: Io): Promise<number> {
       baseline = readBaseline(text, a.trust);
     }
 
+    // The counterparty lock: read and re-hashed before anything is compared. A locked baseline demands it.
+    let intent: ReturnType<typeof readIntent> | null = null;
+    if (a.intent) {
+      const p = resolve(io.cwd, a.intent);
+      if (isEnvFile(p)) throw new UsageError("--intent cannot be a .env file");
+      let text: string;
+      try {
+        text = readFileSync(p, "utf8");
+      } catch {
+        throw new IntentError(`${show(p)} cannot be read`);
+      }
+      intent = readIntent(text);
+    }
+    if (baseline?.proof.intent && !intent) throw new UsageError(`the baseline is locked to the intent ${baseline.proof.intent.hash.slice(0, 16)}… of ${baseline.proof.intent.agent_id}: pass the counterparty's current intent with --intent`);
+
     const isGit = git(root, ["rev-parse", "--is-inside-work-tree"])?.trim() === "true";
     const tracked = isGit ? (git(root, ["ls-files", "-z", "--", ".env", ".envrc", ":(glob).env.*", ":(glob)*.env"]) ?? "").split("\0").filter((n) => n && isEnvFile(n)) : [];
     const head = isGit ? git(root, ["rev-parse", "--short", "HEAD"])?.trim() : null;
@@ -199,11 +219,13 @@ export async function postureMain(argv: string[], io: Io): Promise<number> {
       trackedEnvFiles: tracked,
     });
 
-    let findings = an.findings;
+    let findings = [...an.findings, ...(intent ? intentFindings(intent) : [])];
     let drift = null;
     if (baseline) {
-      drift = diffAgainst(baseline.proof, an.inventory, an.controls);
-      findings = markNew([...findings, ...driftFindings(drift)], baseline.proof);
+      const base = diffAgainst(baseline.proof, an.inventory, an.controls);
+      const ix = intent && baseline.proof.intent ? intentDrift(baseline.proof.intent, intent) : null;
+      drift = ix ? { ...base, changes: [...base.changes, ...ix.changes], digest: hashOf([...base.changes, ...ix.changes]) } : base;
+      findings = markNew([...findings, ...driftFindings(base), ...(ix?.findings ?? [])], baseline.proof);
     }
     const threshold = thresholdOf(policy, a.strict);
     const driftThreshold = baseline ? "high" : null;
@@ -224,6 +246,7 @@ export async function postureMain(argv: string[], io: Io): Promise<number> {
       combos: an.combos,
       findings,
       drift,
+      intent: intent ?? undefined,
       gate: { result: blocking.length ? "BLOCKED" : "PASS", threshold, drift_threshold: driftThreshold, blocking },
       network: { guard: "armed" as const, calls: guard.calls.length },
     });
@@ -291,6 +314,10 @@ export async function postureMain(argv: string[], io: Io): Promise<number> {
     }
     if (e instanceof BaselineError) {
       io.stderr(`bloom-boundary: the baseline was refused: ${e.message}\n`);
+      return 2;
+    }
+    if (e instanceof IntentError) {
+      io.stderr(`bloom-boundary: the intent was refused: ${red.text(e.message)}\n`);
       return 2;
     }
     if (e instanceof UsageError || e instanceof ConfigRefused) {

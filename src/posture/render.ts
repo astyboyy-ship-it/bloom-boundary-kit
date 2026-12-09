@@ -24,6 +24,7 @@ export function renderTerminal(p: Posture, command: string): string {
   const read = p.scope.sources.filter((s) => s.status === "parsed").length;
   L.push(`bloom-boundary ${command} · ${p.workspace.root}${p.workspace.git ? ` @ ${p.workspace.git.commit}${p.workspace.git.dirty ? " (uncommitted changes)" : ""}` : ""} · ${read} config file${read === 1 ? "" : "s"} read · network calls ${p.network.calls}`);
   L.push(`Policy: ${p.policy.path ? `${p.policy.path} (sha256 ${(p.policy.sha256 ?? "").slice(0, 12)})` : "none"} · gate threshold ${p.policy.block_at}${p.policy.strict ? " (--strict)" : ""} · user-level configs ${p.scope.user_configs ? "included" : "not included (--include-user)"}`);
+  if (p.intent) L.push(`Intent lock: ${p.intent.agent_id} · intent ${p.intent.hash.slice(0, 16)} · key ${p.intent.public_key} · ${p.intent.tools.length} tool${p.intent.tools.length === 1 ? "" : "s"} pinned (${p.intent.tools.map((t) => t.name).join(", ") || "none"})`);
   const agents = p.inventory.filter((e) => e.agent_callable);
   if (agents.length) {
     L.push("", `Agent-callable tools (${agents.length})${" ".repeat(Math.max(1, 34 - String(agents.length).length))}${CAPS.map((c) => CAP_LABEL[c].padEnd(10)).join("")}gating`);
@@ -80,6 +81,8 @@ export function renderPacket(p: Posture, publicKey: string): string {
   L.push("## 1. Executive posture and gate verdict", "");
   L.push(`- **Gate: ${p.gate.result}** at threshold \`${p.policy.block_at}\`${p.policy.strict ? " (strict)" : ""}${p.gate.drift_threshold ? `; drift blocks at \`${p.gate.drift_threshold}\`` : ""}. ${p.gate.result === "PASS" ? "No unapproved finding at or above the threshold." : `Blocking: ${p.gate.blocking.map((b) => `\`${b}\``).join(", ")}.`}`);
   L.push(`- Policy: ${p.policy.path ? `\`${p.policy.path}\`, sha256 \`${p.policy.sha256}\`` : "none; the default threshold applies"}.`);
+  if (p.intent)
+    L.push(`- Counterparty lock: \`${p.intent.agent_id}\`, intent \`${p.intent.hash}\`, Ed25519 key \`${p.intent.public_key}\`; ${p.intent.tools.length} MCP tool${p.intent.tools.length === 1 ? "" : "s"} pinned by digest (${p.intent.tools.map((t) => `\`${t.name}\``).join(", ") || "none"}); allowed scopes ${p.intent.constraints.allowed_scopes.map((s) => `\`${s}\``).join(", ") || "none"}.`);
   L.push(`- ${agents.length} agent-callable tool${agents.length === 1 ? "" : "s"} and ${auto.length} command${auto.length === 1 ? "" : "s"} the client runs on its own, from ${p.scope.sources.filter((s) => s.status === "parsed").length} configuration file(s).`);
   L.push(`- Toxic combinations: ${p.combos.length ? `${unenforced} unenforced, ${partial} partial, ${p.combos.length - unenforced - partial} enforced` : "none reachable"}.`);
   L.push(`- Findings: ${counts(fs)}; ${fs.filter((f) => f.approved).length} approved in policy.`);

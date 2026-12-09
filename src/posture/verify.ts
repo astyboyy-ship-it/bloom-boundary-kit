@@ -35,6 +35,8 @@ function check(doc: unknown, trust: string[], readArtifact: (name: string) => Bu
 
   if (!Array.isArray(d.inventory) || hashOf(d.inventory) !== d.inventory_digest) problems.push("inventory_digest does not match the inventory");
   if (d.drift && hashOf(d.drift.changes) !== d.drift.digest) problems.push("drift.digest does not match the recorded changes");
+  if (d.intent !== undefined && !(d.intent && HEX64.test(d.intent.hash) && isPublicKey(d.intent.public_key) && Array.isArray(d.intent.tools) && d.intent.tools.every((t) => HEX64.test(t?.digest))))
+    problems.push("the intent lock is malformed: it needs the intent hash, the counterparty's Ed25519 key and each pinned tool's digest");
 
   const threshold = d.gate?.threshold;
   const driftThreshold = d.gate?.drift_threshold ?? null;

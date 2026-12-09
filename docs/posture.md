@@ -138,6 +138,31 @@ An approval may also carry `expires`. `check` prints the exact approval stanza f
 | `DRIFT_CONTROL_WEAKENED` | high | A control's status dropped. |
 | `DRIFT_CHANGED` | medium | A definition changed in another way (arguments, environment, matcher). |
 | `DRIFT_REMOVED` | info | Something in the baseline is gone. |
+| `INTENT_SCOPE_VIOLATION` | critical | A counterparty tool asks for a scope its own card does not allow (`--intent`). |
+| `INTENT_MISMATCH` | critical | The counterparty's key, endpoint, agent, source or constraints differ from the locked intent. |
+| `INTENT_TOOL_CHANGED` | critical | A pinned counterparty tool's definition changed (description, schema or annotations). |
+
+### The intent lock (`--intent`)
+
+`--intent <qualified-intent.json>` locks the boundary to one counterparty agent, as `scout-match discover` (Bloom
+Scout Match) qualified it: a `bloom-agent-intent/1` record with its intent hash, Ed25519 key, endpoint,
+constraints and the MCP tools it pins, each by the SHA-256 of its definition. The kit recomputes the intent hash
+(the same canonical JSON as every Bloom digest) and refuses an intent that was edited, malformed or has no key
+(exit 2). The lock goes into the posture and the signed proof as `intent`; a proof made without `--intent` has no
+such field and is byte-for-byte what it was.
+
+```sh
+bloom-boundary packet --intent qualified-intent.json --key ci.pem --out lock          # sign the lock
+bloom-boundary diff --baseline lock/boundary-proof.json --trust "$PUB" --intent now.json  # before each run
+```
+
+Against a locked baseline, `--intent` is required, and the counterparty's current intent is compared with the
+locked one. A tool that was not pinned is `DRIFT_ADDED`, a pinned tool asking for more scopes is `DRIFT_WIDENED`
+(both block at the drift threshold), a pinned tool whose definition changed otherwise is `INTENT_TOOL_CHANGED`, and
+another key, endpoint, source or constraint is `INTENT_MISMATCH`. The source is part of the intent hash: re-read the
+counterparty from where it qualified. Tool changes are recorded in `drift.changes` with the
+subject `intent:<agent>/tool:<name>`. What this is not: the lock is checked when `check`, `diff` or `packet` runs,
+not on every call; a runtime that calls the counterparty between two checks is not seen by it.
 
 ## The policy (`bloom.policy.json`)
 
