@@ -1,5 +1,27 @@
 # Bloom Boundary
 
+**Bloom** · [Gate](https://github.com/astyboyy-ship-it/bloom-gate) · [Boundary](https://github.com/astyboyy-ship-it/bloom-boundary) · [Harness](https://github.com/astyboyy-ship-it/bloom-harness) · [Exchange](https://github.com/astyboyy-ship-it/bloom-exchange) · [Scout Match](https://github.com/astyboyy-ship-it/bloom-scout-match) · [Run the chain](https://github.com/astyboyy-ship-it/bloom-scout/blob/main/TESTING.md#the-black-box-chain-without-npm-install) · [Where it broke?](https://github.com/astyboyy-ship-it/bloom-boundary/issues/new?title=Where%20it%20broke%3A%20&body=Command%3A%0A%0ALast%20lines%20of%20output%3A%0A%0AOS%20and%20Node%20version%3A%0A)
+
+**Run the whole chain in about 20 seconds, no npm install** (Node 22.18+, git):
+
+```sh
+mkdir bloom-chain && cd bloom-chain
+git clone --depth 1 https://github.com/astyboyy-ship-it/bloom-exchange
+git clone --depth 1 https://github.com/astyboyy-ship-it/bloom-scout
+git clone --depth 1 https://github.com/astyboyy-ship-it/bloom-boundary
+git clone --depth 1 https://github.com/astyboyy-ship-it/bloom-gate
+cd bloom-scout && node scripts/black-box-demo.ts   # ends: All 19 checked outcomes as asserted.
+```
+
+Bloom Boundary locks what an agent may use, and decides from signed evidence whether to pay:
+- **Posture:** `check`, `packet` and `diff` read a workspace's MCP, hook, permission and policy files, map each
+  tool's capabilities, sign the result, and catch drift against that signed lock (`DRIFT_ADDED`).
+- **Intent locks:** `--intent` pins a qualified counterparty's key, constraints and tools; a changed tool is
+  `INTENT_TOOL_CHANGED`.
+- **Authority:** leases that only narrow (`SCOPE_ESCALATION`, `STALE_EPOCH`), a hash-chained witness ledger, and
+  `clear`, which writes a `bloom-clearing-decision/1` holding the digests it read (`anchors`).
+- **Adversarial scenarios,** described next.
+
 Local adversarial tests for the Bloom engines. Every case runs the same input twice:
 
 - **without boundaries**: the input or claim is trusted as-is, the way an ungated pipeline would take it. The
