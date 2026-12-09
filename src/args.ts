@@ -1,6 +1,6 @@
 /** Command-line arguments. Unknown flags and missing values are errors, never guesses. */
 
-export const USAGE = `Bloom Boundary Kit: what an ungated pipeline lets through, and what the real Bloom engines stop.
+export const USAGE = `Bloom Boundary: what an ungated pipeline lets through, and what the real Bloom engines stop.
 
 Usage: node bin/boundary.mjs [options]          (or: npm run boundary -- [options])
 

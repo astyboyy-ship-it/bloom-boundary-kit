@@ -63,7 +63,7 @@ function enforcedText(c: CaseResult): string {
 
 export function renderTerminal(r: Report, where: string): string {
   const L: string[] = [];
-  L.push(`Bloom Boundary Kit ${r.kit} · ${engineLine(r)}`);
+  L.push(`Bloom Boundary ${r.kit} · ${engineLine(r)}`);
   L.push(`Clock ${r.clock} · network calls: ${r.network.calls} (traps armed)`);
   const row = (left: string, right: string) => (left.length < 86 ? left.padEnd(88) + right : `${left}  ${right}`);
   for (const s of r.scenarios) {
@@ -88,7 +88,7 @@ const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 export function renderMarkdown(r: Report): string {
   const L: string[] = [];
-  L.push("# Bloom Boundary Kit report", "");
+  L.push("# Bloom Boundary report", "");
   L.push(`Kit ${r.kit} · ${engineLine(r)} · clock ${r.clock} · network calls ${r.network.calls}`, "");
   L.push(`**${r.summary.cases} cases: ${totals(r)}.**${r.skipped?.length ? ` ${r.skipped.map((s) => s.id).join(", ")} were skipped, not run: see "Skipped" at the end.` : ""} ${r.note}`, "");
   L.push("| Verdict | Meaning |", "|---|---|");
@@ -135,7 +135,7 @@ export function writeReport(dir: string, r: Report, artifacts: Artifact[], red: 
   checkOut(dir);
   if (existsSync(dir)) rmSync(join(dir, "artifacts"), { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, MARKER), "This folder is written by bloom-boundary-kit and is replaced on every run.\n");
+  writeFileSync(join(dir, MARKER), "This folder is written by bloom-boundary and is replaced on every run.\n");
   const clean = red.deep(r);
   writeFileSync(join(dir, "report.json"), `${JSON.stringify(clean, null, 2)}\n`);
   writeFileSync(join(dir, "report.md"), renderMarkdown(clean));

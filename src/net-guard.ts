@@ -27,7 +27,7 @@ export function armNetGuard(): NetGuard {
     patches.push({ obj: o, key, orig: o[key] });
     o[key] = () => {
       calls.push(label);
-      throw new Error(`bloom-boundary-kit: network call blocked (${label})`);
+      throw new Error(`bloom-boundary: network call blocked (${label})`);
     };
   };
   for (const k of ["connect", "createConnection"]) trap(net, k, `net.${k}`);

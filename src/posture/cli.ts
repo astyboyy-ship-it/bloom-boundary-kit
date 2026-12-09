@@ -246,7 +246,7 @@ export async function postureMain(argv: string[], io: Io): Promise<number> {
 
     const posture: Posture = red.deep({
       schema: POSTURE_SCHEMA,
-      tool: { name: "bloom-boundary-kit", version: KIT_VERSION },
+      tool: { name: "bloom-boundary", version: KIT_VERSION },
       issued_at: new Date(now).toISOString(),
       workspace: { root: "<REPO_ROOT>" as const, git: isGit ? { commit: head ?? "(no commits)", dirty } : null },
       scope: { user_configs: a.includeUser, sources: an.sources },

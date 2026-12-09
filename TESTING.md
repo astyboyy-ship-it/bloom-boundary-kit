@@ -1,4 +1,4 @@
-# Testing the Bloom Boundary Kit
+# Testing Bloom Boundary
 
 Where it fits in Bloom: the engines make claims. A proof is PROVEN, a receipt is signed, an agent stayed inside its
 authority. This kit attacks those claims with synthetic cases and shows side by side what an unguarded pipeline
@@ -10,9 +10,9 @@ your machine (the only network step is cloning). Allow about 10 minutes.
 ## 1. Get it
 
 ```sh
-git clone https://github.com/astyboyy-ship-it/bloom-boundary-kit
+git clone https://github.com/astyboyy-ship-it/bloom-boundary
 git clone https://github.com/astyboyy-ship-it/bloom-gate
-cd bloom-boundary-kit
+cd bloom-boundary
 ```
 
 ## 2. The scenario runner (Bloom Gate cases)

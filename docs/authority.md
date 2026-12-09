@@ -14,7 +14,7 @@ Nothing here reads a prompt, a transcript or model output. Every input is a file
 ledger, or the clock you pass (`--now`).
 
 ```sh
-B="node bloom-boundary-kit/bin/boundary.mjs"
+B="node bloom-boundary/bin/boundary.mjs"
 $B lease issue --parent lock/boundary-proof.json --trust "$PUB" --request lease-request.json --key op.pem \
    --ledger ledger.jsonl --out lease.json --now 2026-12-09T12:00:00Z
 $B witness add rail-callback.json receipt-1.json --ledger ledger.jsonl --witness-trust "$RAIL" --intent qualified-intent.json

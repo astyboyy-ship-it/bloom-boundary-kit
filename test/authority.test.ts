@@ -381,7 +381,7 @@ test("ledger lock: eight writers at once all land in one valid chain; a writer t
 });
 
 const gateReady = existsSync(GATE) && existsSync(join(GATE_DIR, "src", "chain.js"));
-test("conformance: an attestation made by the real bloom-gate attest --black-box clears", { skip: gateReady ? false : "needs bloom-gate (with attest --black-box) beside bloom-boundary-kit, or BLOOM_GATE_DIR" }, () => {
+test("conformance: an attestation made by the real bloom-gate attest --black-box clears", { skip: gateReady ? false : "needs bloom-gate (with attest --black-box) beside bloom-boundary, or BLOOM_GATE_DIR" }, () => {
   const repo = join(W.home, "repo");
   mkdirSync(join(repo, "test"), { recursive: true });
   const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...args], { cwd: repo, encoding: "utf8" });

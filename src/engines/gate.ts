@@ -135,7 +135,7 @@ export class GateRepo {
   }
 
   private base(event: string): Record<string, unknown> {
-    return { session_id: "bloom-boundary-kit", transcript_path: "", cwd: this.dir, hook_event_name: event };
+    return { session_id: "bloom-boundary", transcript_path: "", cwd: this.dir, hook_event_name: event };
   }
 
   /** The user sends a new prompt: a new turn. */

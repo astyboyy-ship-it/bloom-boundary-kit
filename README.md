@@ -1,4 +1,4 @@
-# Bloom Boundary Kit
+# Bloom Boundary
 
 Local adversarial tests for the Bloom engines. Every case runs the same input twice:
 
@@ -17,13 +17,13 @@ beside this kit:
 
 ```
 work/
-  bloom-boundary-kit/   this repository
+  bloom-boundary/       this repository
   bloom-gate/           Bloom Gate: nothing to install. Enough for S1 and S2.
   bloom-exchange/       Bloom Exchange, for S3-S5: see the note below
 ```
 
 ```sh
-cd bloom-boundary-kit
+cd bloom-boundary
 node bin/boundary.mjs          # or: npm run boundary
 ```
 
@@ -245,7 +245,7 @@ On top of a locked boundary, without changing it:
 
 No model is asked anything. Formats, rules and limits: [docs/authority.md](docs/authority.md). To see the whole
 chain run, from discovery to whether to pay, with ten attacks, use Bloom Scout Match's two demos; the clone commands
-are in its [TESTING.md](https://github.com/astyboyy-ship-it/bloom-scout/blob/feat/black-box-chain/TESTING.md).
+are in its [TESTING.md](https://github.com/astyboyy-ship-it/bloom-scout/blob/main/TESTING.md).
 
 ## Known gap
 
